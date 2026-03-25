@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Schnapsen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Cormorant+Garamond:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+
+:root {
+  --bg: #0c0c0e;
+  --surface: #161618;
+  --surface2: #1e1e21;
+  --border: #2a2a2e;
+  --text: #c8c5c0;
+  --text-dim: #6b6860;
+  --gold: #c9a84c;
+  --gold-dim: rgba(201,168,76,0.15);
+  --gold-glow: rgba(201,168,76,0.35);
+  --green: #4a9e6b;
+  --green-dim: rgba(74,158,107,0.15);
+  --red: #c45450;
+  --red-dim: rgba(196,84,80,0.15);
+  --felt: #122a1e;
+  --felt-light: #1a3d2b;
+  --felt-spot: rgba(40,80,55,0.6);
+  --card-face: #f5f0e6;
+  --card-shadow: rgba(0,0,0,0.45);
+  --card-red: #b92d2d;
+  --card-black: #1a1816;
+}
+
+body {
+  font-family: 'Outfit', system-ui, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  user-select: none;
+  overflow: hidden;
+}
+
+/* ======== LAYOUT ======== */
+.game-wrap {
+  width: 740px;
+  max-width: 100vw;
+  height: 100vh;
+  max-height: 920px;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ======== PLAYER PANELS ======== */
+.panel {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  position: relative;
+  transition: border-color 0.3s;
+}
+.panel.top { border-radius: 12px 12px 0 0; border-bottom: none; }
+.panel.bottom { border-radius: 0 0 12px 12px; border-top: none; }
+.panel.active { border-color: var(--gold); }
+.panel.active::before {
+  content: '';
+  position: absolute;
+  left: 0; top: 0; bottom: 0;
+  width: 3px;
+  background: var(--gold);
+  border-radius: 3px 0 0 3px;
+}
+.panel.bottom.active::before { border-radius: 0 0 0 3px; }
+
+.avatar {
+  width: 40px; height: 40px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.15rem;
+  font-weight: 600;
+  flex-shrink: 0;
+  letter-spacing: -0.5px;
+}
+.panel.top .avatar { background: var(--red-dim); color: var(--red); }
+.panel.bottom .avatar { background: var(--gold-dim); color: var(--gold); }
+
+.panel-info { flex: 1; min-width: 0; }
+.panel-name {
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text);
+  letter-spacing: 0.3px;
+}
+.score-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+.score-val {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #fff;
+  min-width: 28px;
+  font-variant-numeric: tabular-nums;
+}
+.bar {
+  flex: 1;
+  height: 5px;
+  background: var(--surface2);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.bar-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.5s cubic-bezier(0.4,0,0.2,1);
+}
+.panel.top .bar-fill { background: linear-gradient(90deg, var(--red), #e07060); }
+.panel.bottom .bar-fill { background: linear-gradient(90deg, #9a7a28, var(--gold)); }
+.bar-target {
+  font-size: 0.6rem;
+  color: var(--text-dim);
+  font-weight: 500;
+}
+
+/* thinking indicator */
+.thinking {
+  display: none;
+  gap: 3px;
+  align-items: center;
+  margin-left: auto;
+}
+.panel.thinking-active .thinking { display: flex; }
+.thinking-dot {
+  width: 5px; height: 5px;
+  background: var(--gold);
+  border-radius: 50%;
+  animation: pulse 1.2s infinite ease-in-out;
+}
+.thinking-dot:nth-child(2) { animation-delay: 0.2s; }
+.thinking-dot:nth-child(3) { animation-delay: 0.4s; }
+@keyframes pulse {
+  0%,80%,100% { opacity: 0.2; transform: scale(0.8); }
+  40% { opacity: 1; transform: scale(1.1); }
+}
+
+/* ======== BOARD ======== */
+.board {
+  flex: 1;
+  background:
+    radial-gradient(ellipse at 50% 50%, var(--felt-spot) 0%, transparent 65%),
+    linear-gradient(160deg, var(--felt-light) 0%, var(--felt) 40%, #0e2217 100%);
+  border-left: 1px solid var(--border);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+}
+/* subtle noise texture */
+.board::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.03'/%3E%3C/svg%3E");
+  pointer-events: none;
+  opacity: 0.5;
+}
+
+/* ======== HANDS ======== */
+.hand {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 12px 10px;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-height: 76px;
+  position: relative;
+  z-index: 2;
+}
+.hand.top { padding-bottom: 4px; }
+.hand.bottom { padding-top: 4px; }
+
+/* ======== CARDS ======== */
+.card {
+  width: 84px;
+  height: 120px;
+  border-radius: 10px;
+  position: relative;
+  flex-shrink: 0;
+  transition: transform 0.2s cubic-bezier(0.34,1.56,0.64,1), box-shadow 0.2s ease;
+}
+
+/* Face up */
+.card.up {
+  background: var(--card-face);
+  border: 1px solid #d8d2c4;
+  box-shadow:
+    0 1px 2px var(--card-shadow),
+    0 4px 8px rgba(0,0,0,0.2),
+    inset 0 1px 0 rgba(255,255,255,0.6);
+}
+
+/* Face down */
+.card.dn {
+  background: #6b1520;
+  border: 1px solid #8a2030;
+  box-shadow: 0 2px 6px var(--card-shadow);
+  overflow: hidden;
+}
+.card.dn::before {
+  content: '';
+  position: absolute;
+  inset: 5px;
+  border: 1.5px solid rgba(201,168,76,0.25);
+  border-radius: 6px;
+  background:
+    repeating-linear-gradient(45deg, transparent, transparent 6px, rgba(201,168,76,0.06) 6px, rgba(201,168,76,0.06) 7px),
+    repeating-linear-gradient(-45deg, transparent, transparent 6px, rgba(201,168,76,0.06) 6px, rgba(201,168,76,0.06) 7px);
+}
+.card.dn::after {
+  content: '';
+  position: absolute;
+  top: 50%; left: 50%;
+  width: 24px; height: 24px;
+  transform: translate(-50%,-50%) rotate(45deg);
+  border: 1.5px solid rgba(201,168,76,0.3);
+  border-radius: 3px;
+}
+
+/* Card content */
+.c-tl, .c-br {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+}
+.c-tl { top: 7px; left: 7px; }
+.c-br { bottom: 7px; right: 7px; transform: rotate(180deg); }
+.c-r {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 1rem;
+  font-weight: 700;
+}
+.c-s { font-size: 0.7rem; margin-top: 0px; }
+.c-center {
+  position: absolute;
+  top: 50%; left: 50%;
+  transform: translate(-50%,-50%);
+  font-size: 2.6rem;
+  opacity: 0.85;
+}
+
+.card.suit-r .c-tl, .card.suit-r .c-br, .card.suit-r .c-center { color: var(--card-red); }
+.card.suit-b .c-tl, .card.suit-b .c-br, .card.suit-b .c-center { color: var(--card-black); }
+
+/* States */
+.card.playable {
+  cursor: pointer;
+  box-shadow:
+    0 0 0 2px var(--gold),
+    0 0 16px var(--gold-glow),
+    0 4px 12px var(--card-shadow);
+}
+.card.playable:hover {
+  transform: translateY(-14px) scale(1.04);
+  box-shadow:
+    0 0 0 2px var(--gold),
+    0 0 24px var(--gold-glow),
+    0 12px 24px var(--card-shadow);
+  z-index: 10;
+}
+.card.dim {
+  opacity: 0.35;
+  cursor: default;
+}
+
+/* ======== PLAY ZONE ======== */
+.play-zone {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  min-height: 0;
+}
+
+.trick-area {
+  display: flex;
+  gap: 28px;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
+}
+
+.slot {
+  width: 84px;
+  height: 120px;
+  border: 1.5px dashed rgba(201,168,76,0.12);
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.slot.filled { border: none; }
+.slot .card { animation: cardIn 0.3s cubic-bezier(0.34,1.56,0.64,1); }
+@keyframes cardIn {
+  from { transform: translateY(-24px) scale(0.9); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+.slot.glow .card {
+  box-shadow:
+    0 0 24px 8px var(--gold-glow),
+    0 0 0 2px var(--gold),
+    inset 0 1px 0 rgba(255,255,255,0.6);
+  transition: box-shadow 0.3s;
+}
+
+/* ======== TALON ======== */
+.talon-area {
+  position: absolute;
+  left: 24px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  z-index: 1;
+}
+.talon-pile {
+  position: relative;
+  width: 58px;
+  height: 83px;
+}
+.talon-pile .card {
+  width: 58px; height: 83px;
+  position: absolute; top: 0; left: 0;
+}
+.talon-pile .card:nth-child(2) { top: 2px; left: 1.5px; }
+.talon-pile .card:nth-child(3) { top: 4px; left: 3px; }
+.talon-count {
+  position: absolute;
+  bottom: -10px; right: -10px;
+  background: var(--surface);
+  color: var(--gold);
+  font-size: 0.6rem;
+  font-weight: 700;
+  width: 22px; height: 22px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--gold);
+  z-index: 5;
+}
+.trump-wrap { position: relative; }
+.trump-wrap .card {
+  width: 58px; height: 83px;
+  transform: rotate(90deg);
+  margin-left: -16px;
+}
+.trump-wrap .c-r { font-size: 0.8rem; }
+.trump-wrap .c-s { font-size: 0.55rem; }
+.trump-wrap .c-center { font-size: 1.6rem; }
+.trump-tag {
+  position: absolute;
+  top: -16px; left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.5rem;
+  font-weight: 600;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--gold);
+  opacity: 0.6;
+  white-space: nowrap;
+}
+
+.badge-strict, .badge-closed {
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  padding: 5px 12px;
+  border-radius: 5px;
+}
+.badge-strict {
+  color: var(--text-dim);
+  background: rgba(255,255,255,0.05);
+  border: 1px solid rgba(255,255,255,0.08);
+}
+.badge-closed {
+  color: var(--red);
+  background: var(--red-dim);
+  border: 1px solid rgba(196,84,80,0.25);
+}
+
+/* ======== TOAST ======== */
+#toast {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-8px);
+  background: rgba(22,22,24,0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #e8e4dc;
+  padding: 8px 20px;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  letter-spacing: 0.3px;
+  z-index: 20;
+  opacity: 0;
+  transition: opacity 0.35s, transform 0.35s cubic-bezier(0.34,1.56,0.64,1);
+  pointer-events: none;
+  border: 1px solid var(--border);
+  white-space: nowrap;
+}
+#toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+#toast.t-gold {
+  background: linear-gradient(135deg, rgba(160,120,30,0.9), rgba(201,168,76,0.9));
+  border-color: rgba(201,168,76,0.5);
+  color: #fff;
+}
+#toast.t-win {
+  background: rgba(40,100,60,0.9);
+  border-color: rgba(74,158,107,0.4);
+}
+#toast.t-lose {
+  background: rgba(120,30,30,0.9);
+  border-color: rgba(196,84,80,0.4);
+}
+
+/* ======== ACTIONS ======== */
+.actions {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  z-index: 15;
+}
+.btn {
+  padding: 7px 16px;
+  border: none;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  letter-spacing: 0.5px;
+  transition: all 0.15s;
+}
+.btn:hover { transform: translateY(-1px); }
+.btn-swap {
+  background: linear-gradient(135deg, #8a6a18, var(--gold));
+  color: #1a1400;
+}
+.btn-swap:hover { box-shadow: 0 4px 16px var(--gold-glow); }
+.btn-marry {
+  background: linear-gradient(135deg, #8a2020, var(--red));
+  color: #fff;
+}
+.btn-marry:hover { box-shadow: 0 4px 16px rgba(196,84,80,0.4); }
+
+/* ======== GAME OVER ======== */
+.overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(0,0,0,0.75);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.5s;
+}
+.overlay.show { opacity: 1; pointer-events: all; }
+.ov-title {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 2rem;
+  font-weight: 700;
+  color: #fff;
+  letter-spacing: 1px;
+}
+.ov-sub {
+  font-size: 0.9rem;
+  color: var(--text-dim);
+  margin: 6px 0 24px;
+}
+.btn-restart {
+  padding: 12px 36px;
+  background: linear-gradient(135deg, #8a6a18, var(--gold));
+  color: #1a1400;
+  border: none;
+  border-radius: 8px;
+  font-size: 0.95rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-family: inherit;
+  letter-spacing: 0.5px;
+  transition: all 0.2s;
+  box-shadow: 0 4px 20px var(--gold-glow);
+}
+.btn-restart:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 30px var(--gold-glow);
+}
+
+/* ======== ANIMATIONS ======== */
+@keyframes scoreBump {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.35); color: var(--gold); }
+  100% { transform: scale(1); }
+}
+.bump { animation: scoreBump 0.4s ease; }
+
+@media (max-height: 700px) {
+  .card { width: 70px; height: 100px; }
+  .card .c-center { font-size: 2rem; }
+  .slot { width: 70px; height: 100px; }
+  .hand { padding: 8px 6px; gap: 5px; min-height: 64px; }
+}
+</style>
+</head>
+<body>
+
+<div class="game-wrap">
+  <!-- BOT PANEL -->
+  <div class="panel top" id="panelBot">
+    <div class="avatar">B</div>
+    <div class="panel-info">
+      <div class="panel-name">Schnapsen Bot</div>
+      <div class="score-row">
+        <span class="score-val" id="botScore">0</span>
+        <div class="bar"><div class="bar-fill" id="botBar" style="width:0%"></div></div>
+        <span class="bar-target">/66</span>
+      </div>
+    </div>
+    <div class="thinking"><div class="thinking-dot"></div><div class="thinking-dot"></div><div class="thinking-dot"></div></div>
+  </div>
+
+  <!-- BOARD -->
+  <div class="board" id="board">
+    <div class="hand top" id="botHand"></div>
+
+    <div class="play-zone">
+      <div class="talon-area" id="talonArea"></div>
+      <div class="trick-area">
+        <div class="slot" id="slotA"></div>
+        <div class="slot" id="slotB"></div>
+      </div>
+      <div id="toast"></div>
+      <div class="actions">
+        <button class="btn btn-swap" id="btnSwap" style="display:none">Swap Trump</button>
+        <button class="btn btn-marry" id="btnMarry" style="display:none">Marriage</button>
+      </div>
+    </div>
+
+    <div class="hand bottom" id="playerHand"></div>
+
+    <div class="overlay" id="overlay">
+      <div class="ov-title" id="ovTitle"></div>
+      <div class="ov-sub" id="ovSub"></div>
+      <button class="btn-restart" id="btnRestart">New Game</button>
+    </div>
+  </div>
+
+  <!-- PLAYER PANEL -->
+  <div class="panel bottom" id="panelPlayer">
+    <div class="avatar">Y</div>
+    <div class="panel-info">
+      <div class="panel-name">You</div>
+      <div class="score-row">
+        <span class="score-val" id="playerScore">0</span>
+        <div class="bar"><div class="bar-fill" id="playerBar" style="width:0%"></div></div>
+        <span class="bar-target">/66</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===== DATA ===== */
+const SUITS = ['hearts','diamonds','clubs','spades'];
+const SYM = {hearts:'\u2665',diamonds:'\u2666',clubs:'\u2663',spades:'\u2660'};
+const RANKS = ['J','Q','K','10','A'];
+const VAL = {J:2,Q:3,K:4,'10':10,A:11};
+const ORD = {J:0,Q:1,K:2,'10':3,A:4};
+
+const mkDeck = () => { const d=[]; for(const s of SUITS) for(const r of RANKS) d.push({suit:s,rank:r,value:VAL[r]}); return d; };
+const shuffleDeck = a => { for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];} return a; };
+const cid = c => c.rank+'_'+c.suit;
+const red = s => s==='hearts'||s==='diamonds';
+
+function cardEl(card, up, cls='') {
+  if (!up) return `<div class="card dn ${cls}"></div>`;
+  const sc = red(card.suit)?'suit-r':'suit-b';
+  return `<div class="card up ${sc} ${cls}" data-id="${cid(card)}">
+    <div class="c-tl"><span class="c-r">${card.rank}</span><span class="c-s">${SYM[card.suit]}</span></div>
+    <div class="c-center">${SYM[card.suit]}</div>
+    <div class="c-br"><span class="c-r">${card.rank}</span><span class="c-s">${SYM[card.suit]}</span></div>
+  </div>`;
+}
+
+/* ===== STATE ===== */
+let G = {};
+const BOT_THINK_MIN = 900;
+const BOT_THINK_MAX = 1600;
+const botDelay = () => BOT_THINK_MIN + Math.random() * (BOT_THINK_MAX - BOT_THINK_MIN);
+
+function init() {
+  const d = shuffleDeck(mkDeck());
+  G = {
+    ph: d.slice(0,5), bh: d.slice(5,10),
+    trump: d[10], talon: d.slice(11),
+    ts: d[10].suit,
+    ps: 0, bs: 0,
+    pw: false, bw: false,
+    leader: 'p', phase: 'lead',
+    lc: null, lp: null, fc: null,
+    mp: null, over: false, closed: false,
+  };
+  document.getElementById('overlay').classList.remove('show');
+  scores(); render(); panels();
+  toast(G.leader==='p' ? 'Your lead' : "Bot's lead...");
+  if (G.leader==='b') { setBotThinking(true); setTimeout(bLead, botDelay()); }
+}
+
+/* ===== HELPERS ===== */
+const tSz = () => G.talon.length + (G.trump ? 1 : 0);
+const strict = () => tSz()===0 || G.closed;
+
+function validCards(hand, lead) {
+  if (!strict() || !lead) return [...hand];
+  const s=lead.suit, o=ORD[lead.rank];
+  let v = hand.filter(c=>c.suit===s && ORD[c.rank]>o);
+  if (v.length) return v;
+  v = hand.filter(c=>c.suit===s);
+  if (v.length) return v;
+  v = hand.filter(c=>c.suit===G.ts);
+  if (v.length) return v;
+  return [...hand];
+}
+
+function resolve(c1,c2,ldr) {
+  const fol = ldr==='p'?'b':'p';
+  let w;
+  if (c1.suit===c2.suit) w = ORD[c2.rank]>ORD[c1.rank] ? fol : ldr;
+  else if (c2.suit===G.ts) w = fol;
+  else w = ldr;
+  return {w, pts: c1.value+c2.value};
+}
+
+function draw(winner, loser) {
+  if (tSz()===0 || G.closed) return;
+  const take = who => {
+    if (G.talon.length>0) { const c=G.talon.shift(); who==='p'?G.ph.push(c):G.bh.push(c); }
+    else if (G.trump) { who==='p'?G.ph.push(G.trump):G.bh.push(G.trump); G.trump=null; }
+  };
+  take(winner); take(loser);
+}
+
+function marriages(hand) {
+  const m=[];
+  for(const s of SUITS) if(hand.some(c=>c.suit===s&&c.rank==='Q')&&hand.some(c=>c.suit===s&&c.rank==='K')) m.push(s);
+  return m;
+}
+
+function canSwap(who) {
+  const h=who==='p'?G.ph:G.bh, w=who==='p'?G.pw:G.bw;
+  if(G.phase!=='lead'||G.leader!==who) return false;
+  if(!w||!G.trump||tSz()<=2||G.closed) return false;
+  return h.some(c=>c.suit===G.ts&&c.rank==='J');
+}
+
+function canMarry() {
+  if(G.phase!=='lead'||G.leader!=='p'||!G.pw) return false;
+  return marriages(G.ph).length>0;
+}
+
+/* ===== DISPLAY ===== */
+function scores() {
+  const pe=document.getElementById('playerScore'), be=document.getElementById('botScore');
+  pe.textContent=G.ps; be.textContent=G.bs;
+  document.getElementById('playerBar').style.width=Math.min(100,G.ps/66*100)+'%';
+  document.getElementById('botBar').style.width=Math.min(100,G.bs/66*100)+'%';
+}
+function bump(who) {
+  const e=document.getElementById(who==='p'?'playerScore':'botScore');
+  e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump');
+}
+function panels() {
+  document.getElementById('panelBot').classList.toggle('active',G.leader==='b'&&!G.over);
+  document.getElementById('panelPlayer').classList.toggle('active',G.leader==='p'&&!G.over);
+}
+function setBotThinking(on) {
+  document.getElementById('panelBot').classList.toggle('thinking-active', on);
+}
+
+let toastT=null;
+function toast(msg,type='',dur=2200) {
+  const t=document.getElementById('toast');
+  t.textContent=msg;
+  t.className='show'+(type?' t-'+type:'');
+  clearTimeout(toastT);
+  if(dur>0) toastT=setTimeout(()=>{t.className='';},dur);
+}
+
+/* ===== GAME OVER ===== */
+function checkEnd() {
+  if(G.ps>=66){end('You Win!',`${G.ps} to ${G.bs}`);return true;}
+  if(G.bs>=66){end('Bot Wins',`${G.bs} to ${G.ps}`);return true;}
+  if(G.ph.length===0&&G.bh.length===0){
+    if(G.leader==='p') end('You Win!','Won the last trick');
+    else end('Bot Wins','Won the last trick');
+    return true;
+  }
+  return false;
+}
+function end(title,sub) {
+  G.phase='over'; G.over=true;
+  setBotThinking(false);
+  document.getElementById('ovTitle').textContent=title;
+  document.getElementById('ovSub').textContent=sub;
+  toast(title, title.includes('You')?'win':'lose', 0);
+  render();
+  setTimeout(()=>document.getElementById('overlay').classList.add('show'),700);
+}
+
+/* ===== PLAYER ACTIONS ===== */
+function pPlay(card) {
+  if(G.over) return;
+  if(G.phase==='lead'&&G.leader==='p') {
+    G.ph=G.ph.filter(c=>cid(c)!==cid(card));
+    G.lc=card; G.lp='p'; G.phase='follow';
+    render();
+    setBotThinking(true);
+    toast('Bot thinking...','',BOT_THINK_MAX);
+    setTimeout(bFollow, botDelay());
+  } else if(G.phase==='follow'&&G.leader==='b') {
+    const v=validCards(G.ph,G.lc);
+    if(!v.some(c=>cid(c)===cid(card))) return;
+    G.ph=G.ph.filter(c=>cid(c)!==cid(card));
+    G.fc=card; G.phase='res';
+    render();
+    setTimeout(finTrick, 800);
+  }
+}
+
+function doSwap() {
+  if(!canSwap('p')) return;
+  const i=G.ph.findIndex(c=>c.suit===G.ts&&c.rank==='J');
+  const j=G.ph.splice(i,1)[0], got=G.trump;
+  G.ph.push(got); G.trump=j;
+  toast(`Swapped for ${got.rank}${SYM[got.suit]}`);
+  render();
+}
+
+function doMarry() {
+  const ms=marriages(G.ph);
+  if(!ms.length) return;
+  const s=ms.includes(G.ts)?G.ts:ms[0];
+  const pts=s===G.ts?40:20;
+  G.ps+=pts; G.mp=s;
+  scores(); bump('p');
+  toast(`${SYM[s]} Marriage! +${pts}`,'gold',2800);
+  if(checkEnd()) return;
+  render();
+}
+
+/* ===== BOT AI ===== */
+function bPickLead() {
+  const h=G.bh;
+  // cash aces/10s of non-trump
+  const cash=h.filter(c=>c.suit!==G.ts&&(c.rank==='A'||c.rank==='10'));
+  if(cash.length){cash.sort((a,b)=>ORD[b.rank]-ORD[a.rank]);return cash[0];}
+  // singletons
+  const sc={};for(const c of h)sc[c.suit]=(sc[c.suit]||0)+1;
+  const sing=h.filter(c=>c.suit!==G.ts&&sc[c.suit]===1);
+  if(sing.length){sing.sort((a,b)=>a.value-b.value);return sing[0];}
+  // lowest non-trump
+  const nt=h.filter(c=>c.suit!==G.ts);
+  if(nt.length){nt.sort((a,b)=>a.value-b.value);return nt[0];}
+  // trump if 3+
+  const tr=h.filter(c=>c.suit===G.ts);
+  if(tr.length>=3){tr.sort((a,b)=>a.value-b.value);return tr[0];}
+  // fallback
+  return [...h].sort((a,b)=>a.value-b.value)[0];
+}
+
+function bPickFollow(lead) {
+  const v=validCards(G.bh,lead);
+  const wins=v.filter(c=>{
+    if(c.suit===lead.suit) return ORD[c.rank]>ORD[lead.rank];
+    if(c.suit===G.ts&&lead.suit!==G.ts) return true;
+    return false;
+  });
+  if(wins.length){
+    wins.sort(lead.value>=10?(a,b)=>b.value-a.value:(a,b)=>a.value-b.value);
+    return wins[0];
+  }
+  v.sort((a,b)=>a.value-b.value);
+  return v[0];
+}
+
+function bWantClose() {
+  if(G.closed||!G.trump||tSz()<=2) return false;
+  const hv=G.bh.reduce((s,c)=>s+c.value,0);
+  const tc=G.bh.filter(c=>c.suit===G.ts).length;
+  return (G.bs+hv>=66)&&tc>=2;
+}
+
+function bLead() {
+  if(G.over) return;
+  setBotThinking(false);
+
+  // swap
+  if(canSwap('b')) {
+    const i=G.bh.findIndex(c=>c.suit===G.ts&&c.rank==='J');
+    const j=G.bh.splice(i,1)[0]; G.bh.push(G.trump); G.trump=j;
+    toast('Bot swapped trump','',1800);
+    render();
+    setBotThinking(true);
+    setTimeout(bLead, botDelay());
+    return;
+  }
+
+  // marriage (prefer trump)
+  if(G.bw) {
+    const ms=marriages(G.bh);
+    if(ms.length) {
+      const s=ms.includes(G.ts)?G.ts:ms[0];
+      const pts=s===G.ts?40:20;
+      G.bs+=pts; scores(); bump('b');
+      toast(`Bot: ${SYM[s]} Marriage! +${pts}`,'gold',2800);
+      if(checkEnd()) return;
+      const ki=G.bh.findIndex(c=>c.suit===s&&c.rank==='K');
+      G.lc=G.bh.splice(ki,1)[0]; G.lp='b'; G.phase='follow';
+      render(); panels();
+      return;
+    }
+  }
+
+  // close
+  if(bWantClose()) {
+    G.closed=true;
+    toast('Bot closed the talon!','',2500);
+    render();
+    setBotThinking(true);
+    setTimeout(()=>{setBotThinking(false);doActualBotLead();}, botDelay());
+    return;
+  }
+
+  doActualBotLead();
+}
+
+function doActualBotLead() {
+  if(G.over) return;
+  setBotThinking(false);
+  const c=bPickLead();
+  G.bh=G.bh.filter(x=>cid(x)!==cid(c));
+  G.lc=c; G.lp='b'; G.phase='follow';
+  render(); panels();
+  toast('Your turn','',1800);
+}
+
+function bFollow() {
+  if(G.over) return;
+  setBotThinking(false);
+  const c=bPickFollow(G.lc);
+  G.bh=G.bh.filter(x=>cid(x)!==cid(c));
+  G.fc=c; G.phase='res';
+  render();
+  setTimeout(finTrick, 800);
+}
+
+/* ===== TRICK ===== */
+function finTrick() {
+  const{w,pts}=resolve(G.lc,G.fc,G.lp);
+  if(w==='p'){G.ps+=pts;G.pw=true;} else{G.bs+=pts;G.bw=true;}
+  scores(); bump(w);
+
+  // glow winner slot
+  const wIsLeader=w===G.lp;
+  const gs=document.getElementById(wIsLeader?'slotA':'slotB');
+  gs.classList.add('glow');
+
+  toast(`${w==='p'?'You':'Bot'} won +${pts}`, w==='p'?'win':'lose', 2000);
+  if(checkEnd()) return;
+
+  const loser=w==='p'?'b':'p';
+  draw(w,loser);
+
+  setTimeout(()=>{
+    gs.classList.remove('glow');
+    G.leader=w; G.lc=null; G.fc=null; G.mp=null; G.phase='lead';
+    if(checkEnd()) return;
+    render(); panels();
+    if(G.leader==='b') {
+      setBotThinking(true);
+      setTimeout(bLead, botDelay());
+    }
+  }, 1000);
+}
+
+/* ===== RENDER ===== */
+function render() {
+  // bot hand
+  document.getElementById('botHand').innerHTML = G.bh.map(()=>cardEl(null,false)).join('');
+
+  // player hand
+  const ph=document.getElementById('playerHand');
+  const canAct=(G.phase==='follow'&&G.leader==='b')||(G.phase==='lead'&&G.leader==='p');
+  const vc=canAct?(G.phase==='follow'?validCards(G.ph,G.lc):G.ph):[];
+  let vs=new Set(vc.map(c=>cid(c)));
+  if(G.mp&&G.phase==='lead'&&G.leader==='p') {
+    const kid='K_'+G.mp;
+    vs=new Set(vs.has(kid)?[kid]:[]);
+  }
+
+  ph.innerHTML=G.ph.map(c=>{
+    const ok=vs.has(cid(c))&&!G.over;
+    return cardEl(c,true, ok?'playable':(canAct&&!G.over?'dim':''));
+  }).join('');
+
+  ph.querySelectorAll('.card.playable').forEach(el=>{
+    el.addEventListener('click',()=>{
+      const c=G.ph.find(x=>cid(x)===el.dataset.id);
+      if(c) pPlay(c);
+    });
+  });
+
+  // trick slots
+  const sa=document.getElementById('slotA'), sb=document.getElementById('slotB');
+  if(G.lc){sa.innerHTML=cardEl(G.lc,true);sa.classList.add('filled');}
+  else{sa.innerHTML='';sa.classList.remove('filled');}
+  if(G.fc){sb.innerHTML=cardEl(G.fc,true);sb.classList.add('filled');}
+  else{sb.innerHTML='';sb.classList.remove('filled');}
+
+  // talon
+  const tz=document.getElementById('talonArea');
+  let h='';
+  if(G.closed&&tSz()>0) {
+    h='<div class="badge-closed">Closed</div>';
+  } else if(G.trump) {
+    h+='<div class="trump-wrap"><div class="trump-tag">Trump</div>'+cardEl(G.trump,true)+'</div>';
+    if(G.talon.length>0) {
+      h+='<div class="talon-pile">';
+      for(let i=0;i<Math.min(G.talon.length,3);i++) h+=cardEl(null,false);
+      h+=`<div class="talon-count">${G.talon.length}</div></div>`;
+    }
+  } else if(tSz()===0&&!G.closed) {
+    h='<div class="badge-strict">Strict Play</div>';
+  }
+  tz.innerHTML=h;
+
+  // buttons
+  document.getElementById('btnSwap').style.display=canSwap('p')&&!G.mp?'':'none';
+  document.getElementById('btnMarry').style.display=canMarry()&&!G.mp?'':'none';
+}
+
+/* ===== INIT ===== */
+document.getElementById('btnSwap').addEventListener('click', doSwap);
+document.getElementById('btnMarry').addEventListener('click', doMarry);
+document.getElementById('btnRestart').addEventListener('click', init);
+init();
+</script>
+</body>
+</html>
